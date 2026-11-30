@@ -137,7 +137,7 @@ topo()
 server()
 {
     print "Starting DHCP server ..."
-    nsrun s1 dnsmasq -k --conf-file=/dev/null --port=0 --user=root	\
+    nsenter --net="$DIR/s1" -- dnsmasq -k --conf-file=/dev/null --port=0 --user=root \
 	  --pid-file="$DIR/dnsmasq.pid" --dhcp-leasefile="$DIR/leases"	\
 	  --log-dhcp --log-facility="$DIR/dnsmasq.log" --no-ping	\
 	  --dhcp-range=10.0.0.100,10.0.0.150,255.255.255.0,2m		\
