@@ -151,7 +151,7 @@ relay()
 {
     print "Starting relay agent ..."
     cat "$DIR/relay.conf"
-    stdbuf -oL -eL "$DHCPRELAYD" -d -f "$DIR/relay.conf" > "$DIR/relay.log" 2>&1 &
+    stdbuf -oL -eL "$DHCPRELAYD" -d -s "$DIR/status.json" -f "$DIR/relay.conf" > "$DIR/relay.log" 2>&1 &
     echo $! > "$DIR/relay.pid"
     sleep 1
     kill -0 "$(cat "$DIR/relay.pid")" 2>/dev/null || {

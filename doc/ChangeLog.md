@@ -41,6 +41,9 @@ All notable changes to the project are documented in this file.
 - New command line option `-l level`, sets the log level.  With `debug`
   every relayed message is logged to syslog, which used to need `-d`
   and the foreground
+- New status file, `/run/dhcprelayd/status.json`, with counters for
+  each port and server and the last client relayed for on each port,
+  with the address it got.  Set another file with `-s`
 - An interface or port that does not exist, or an interface without an
   IPv4 address, is no longer an error.  The relay agent starts and
   relays from it when it shows up or gets its address, e.g. from a DHCP

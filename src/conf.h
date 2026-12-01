@@ -21,6 +21,9 @@
 
 #include "queue.h"
 #include <ev.h>
+#include <time.h>
+#include <netinet/in.h>
+#include <linux/if_ether.h>
 
 #define OPT82_ID_LEN 50
 
@@ -44,6 +47,19 @@ typedef struct conf_iface_t {
 	char circuit_id[OPT82_ID_LEN];
 	int circuit_id_len;
 	int trusted;		/* a relay agent or switch, not a client */
+
+	struct {		/* kept over a reload, see status_keep() */
+		unsigned long requests;	/* received */
+		unsigned long relayed;	/* of them, sent to a server */
+		unsigned long dropped;
+		unsigned long replies;	/* sent to a client */
+		struct {		/* the last one a request was relayed for */
+			unsigned char mac[ETH_ALEN];
+			unsigned int xid;
+			struct in_addr addr, server;	/* from the last ACK */
+			time_t time;
+		} client;
+	} stats;
 	ev_io io;
 	int sd;			/* sd in io, for clean-up access */
 } conf_iface_t;
@@ -63,6 +79,12 @@ typedef struct conf_server_t {
 	TAILQ_ENTRY(conf_server_t) link;
 	int addr;
 	int port;
+
+	struct {		/* kept over a reload, see status_keep() */
+		unsigned long requests;	/* sent to it */
+		unsigned long replies;	/* received from it */
+		time_t last_reply;
+	} stats;
 } conf_server_t;
 
 typedef enum option82_policy_t {

@@ -37,6 +37,7 @@
 #include <unistd.h>
 #include "queue.h"
 #include "misc.h"
+#include "status.h"
 
 union {
 	struct cmsghdr align;	/* this ensures alignment */
@@ -97,18 +98,41 @@ struct server_list *servers(conf_t *cfg, conf_group_t *group)
  * A server on this system, at 127.0.0.1, replies from the gateway address.
  * The kernel drops that source address from the network, as a martian.
  */
-static int from_server(conf_t *cfg, conf_group_t *group, in_addr_t src)
+static conf_server_t *from_server(conf_t *cfg, conf_group_t *group, in_addr_t src)
 {
 	conf_server_t *server;
 
 	TAILQ_FOREACH(server, servers(cfg, group), link) {
 		if ((in_addr_t)server->addr == src)
-			return 1;
+			return server;
 		if (ntohl(server->addr) >> IN_CLASSA_NSHIFT == IN_LOOPBACKNET && src == (in_addr_t)group->giaddr)
-			return 1;
+			return server;
 	}
 
-	return 0;
+	return NULL;
+}
+
+/* Count a reply from @server on the port its request was relayed from */
+static void count_reply(conf_group_t *group, conf_server_t *server, struct dhcp_packet *packet, ssize_t sz)
+{
+	conf_iface_t *iface;
+
+	server->stats.replies++;
+	server->stats.last_reply = time(NULL);
+	status_changed();
+
+	TAILQ_FOREACH(iface, &group->iface_list, link) {
+		if (iface->stats.client.xid != packet->xid || memcmp(iface->stats.client.mac, packet->chaddr, ETH_ALEN))
+			continue;
+
+		iface->stats.replies++;
+		if (packet->yiaddr.s_addr &&
+		    !strcmp(message_type((struct dhcp_packet_with_opts *)packet, sz), "ACK")) {
+			iface->stats.client.addr = packet->yiaddr;
+			iface->stats.client.server.s_addr = server->addr;
+		}
+		break;
+	}
 }
 
 static int valid(struct dhcp_packet *packet, ssize_t sz)
@@ -143,6 +167,7 @@ static void dropped(conf_iface_t *iface, struct dhcp_packet *packet, ssize_t sz,
 	char ifname[IF_NAMESIZE] = "?", why[96];
 	va_list args;
 
+	iface->stats.dropped++;
 	if (log_limited())
 		return;
 
@@ -166,6 +191,8 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 	if (!valid(packet, sz))
 		return 1;
 	packet->hops++;
+	iface->stats.requests++;
+	status_changed();
 
 	memset(&saddr, 0, sizeof(saddr));
 
@@ -238,9 +265,19 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 		do {
 			rc = sendto(group->sd, packet, sz, 0, (struct sockaddr *)&saddr, sizeof(saddr));
 		} while (rc == -1 && errno == EINTR);
-		if (rc == -1 && !log_limited())
+		if (rc != -1)
+			server->stats.requests++;
+		else if (!log_limited())
 			syslog2(LOG_WARNING, "Failed sending %s to server %s: %s", describe(packet, sz),
 				inet_ntoa(saddr.sin_addr), strerror(errno));
+	}
+	iface->stats.relayed++;
+	if (packet->htype == ARPHRD_ETHER && packet->hlen == ETH_ALEN) {
+		if (memcmp(iface->stats.client.mac, packet->chaddr, ETH_ALEN))
+			iface->stats.client.addr.s_addr = 0;
+		memcpy(iface->stats.client.mac, packet->chaddr, ETH_ALEN);
+		iface->stats.client.xid = packet->xid;
+		iface->stats.client.time = time(NULL);
 	}
 	if (direct && add_fdb_entry(ifindex, packet->chaddr))
 		return 1;
@@ -255,6 +292,7 @@ int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_
 	struct sockaddr_in saddr;
 	struct in_pktinfo *pkt;
 	conf_group_t *group;
+	conf_server_t *server;
 	struct cmsghdr *cmptr;
 	int result = 0;
 
@@ -269,17 +307,19 @@ int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_
 				inet_ntoa(packet->giaddr));
 		return 0;
 	}
-	if (!from_server(cfg, group, src.s_addr)) {
+	server = from_server(cfg, group, src.s_addr);
+	if (!server) {
 		if (!log_limited())
 			syslog2(LOG_NOTICE, "Dropping %s from %s: not a configured server", describe(packet, sz),
 				inet_ntoa(src));
 		return 0;
 	}
+	count_reply(group, server, packet, sz);
 	if (log_debug()) {
-		char server[INET_ADDRSTRLEN];
+		char from[INET_ADDRSTRLEN];
 
-		inet_ntop(AF_INET, &src, server, sizeof(server));
-		syslog2(LOG_DEBUG, "Relaying %s from server %s, address %s", describe(packet, sz), server,
+		inet_ntop(AF_INET, &src, from, sizeof(from));
+		syslog2(LOG_DEBUG, "Relaying %s from server %s, address %s", describe(packet, sz), from,
 			inet_ntoa(packet->yiaddr));
 	}
 

@@ -38,6 +38,7 @@
 #include "logging.h"
 #include "config.h"
 #include "misc.h"
+#include "status.h"
 
 static int sd_separate_in = 0;
 
@@ -51,6 +52,7 @@ static ev_io io_netlink;
 static ev_timer netlink_timer;
 
 static char config_file[128] = "/etc/dhcprelayd.conf";
+static char status_file[128] = "/run/dhcprelayd/status.json";
 
 static int get_ifindex(struct msghdr *msg)
 {
@@ -468,8 +470,10 @@ static void log_setup(conf_t *cfg)
 /* Replace the running configuration with @cfg */
 static int init(struct ev_loop *loop, conf_t *cfg)
 {
+	status_keep(ev_userdata(loop), cfg);
 	cleanup(loop);
 	ev_set_userdata(loop, cfg);
+	status_changed();
 
 	if (setup_sockets_raw(loop, cfg) || setup_sockets_udp(loop, cfg) ||
 	    setup_socket_udp_separate_listen(loop, cfg)) {
@@ -587,10 +591,11 @@ static int version(void)
 
 static int usage(void)
 {
-	printf("Usage: %s [-hvd] [-l <level>] -f <file>\n\n"
+	printf("Usage: %s [-hvd] [-l <level>] [-s <file>] -f <file>\n\n"
 	       "  -f <file>   Read config file\n"
 	       "  -d          Log all levels to stdout, for debugging.\n"
 	       "  -l <level>  Log level: error, warning, notice, info (default), debug\n"
+	       "  -s <file>   Status file, default /run/dhcprelayd/status.json\n"
 	       "  -v          Show program version\n"
 	       "  -h          Show this help text\n"
 	       "\n", PACKAGE_NAME);
@@ -605,7 +610,7 @@ int main(int argc, char **argv)
 	int c;
 
 	log_level("info");
-	while ((c = getopt(argc, argv, "f:l:vdh")) != EOF) {
+	while ((c = getopt(argc, argv, "f:l:s:vdh")) != EOF) {
 		switch (c) {
 		case 'f':
 			strncpy(config_file, optarg, sizeof(config_file));
@@ -617,6 +622,10 @@ int main(int argc, char **argv)
 
 		case 'd':
 			log_console(1);
+			break;
+
+		case 's':
+			snprintf(status_file, sizeof(status_file), "%s", optarg);
 			break;
 
 		case 'l':
@@ -643,6 +652,7 @@ int main(int argc, char **argv)
 	loop = ev_default_loop(0);
 
 	init_signals(loop);
+	status_init(loop, status_file);
 
 	cfg = conf_read(config_file, 0);
 	if (!cfg) {
@@ -654,6 +664,7 @@ int main(int argc, char **argv)
 		ev_run(loop, 0);
 
 	cleanup(loop);
+	status_exit();
 
 	return status;
 }
