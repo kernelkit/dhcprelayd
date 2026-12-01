@@ -36,7 +36,7 @@
 #define NFT_IN_CHAIN  "dhcpr-input"
 #define NFT_FWD_CHAIN "dhcpr-forward "
 
-static char *mac_ntoa(unsigned char *ptr)
+char *mac_ntoa(const unsigned char *ptr)
 {
 	static char address[30];
 

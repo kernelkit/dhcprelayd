@@ -32,6 +32,15 @@ All notable changes to the project are documented in this file.
   relayed by another relay agent, with giaddr set, are now dropped from
   all other interfaces and ports.  They were forwarded with the option
   82 they had, so a client could pick its own circuit-id that way
+- Log messages name the port, the client and the transaction id of a
+  dropped request, and why it was dropped.  They are rate limited, at
+  most ten per ten seconds.  Failing to send to a server is logged, it
+  was silent
+- The interfaces relayed from, with gateway address and servers, are
+  logged at start and whenever they change
+- New command line option `-l level`, sets the log level.  With `debug`
+  every relayed message is logged to syslog, which used to need `-d`
+  and the foreground
 - An interface or port that does not exist, or an interface without an
   IPv4 address, is no longer an error.  The relay agent starts and
   relays from it when it shows up or gets its address, e.g. from a DHCP

@@ -4,6 +4,8 @@ dhcprelayd \- DHCP relay agent with option 82 support
 .SH SYNOPSIS
 .B dhcprelayd
 .RB [ \-dhv ]
+.RB [ \-l
+.IR level ]
 .RB [ \-f
 .IR file ]
 .SH DESCRIPTION
@@ -91,6 +93,19 @@ default
 .TP
 .B \-d
 Log all levels to stdout instead of syslog, for debugging.
+.TP
+.BI \-l " level"
+Highest level to log:
+.BR error ,
+.BR warning ,
+.BR notice ,
+.BR info ,
+the default, or
+.BR debug .
+With
+.B debug
+every relayed message is logged, and messages about dropped requests
+are no longer rate limited.
 .TP
 .B \-v
 Show the version and exit.

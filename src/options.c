@@ -34,6 +34,7 @@
 #include "logging.h"
 
 #define OPTION_PAD               0
+#define OPTION_MESSAGE_TYPE      53
 #define OPTION_AGENT_ID          82
 #define OPTION_END               255
 
@@ -207,14 +208,37 @@ size_t add_options(struct dhcp_packet_with_opts *mess, size_t sz, struct in_addr
 	return sz < MIN_PACKETSZ ? MIN_PACKETSZ : sz;
 }
 
+/* Options start after the magic cookie */
+static unsigned char *find_option(struct dhcp_packet_with_opts *mess, size_t sz, int opt)
+{
+	return option_find(&mess->options[0] + sizeof(u32), (unsigned char *)mess + sz, opt);
+}
+
 static unsigned char *find_option82(struct dhcp_packet_with_opts *mess, size_t sz)
 {
-	return option_find(&mess->options[0] + sizeof(u32), (unsigned char *)mess + sz, OPTION_AGENT_ID);
+	return find_option(mess, sz, OPTION_AGENT_ID);
 }
 
 int has_option82(struct dhcp_packet_with_opts *mess, size_t sz)
 {
 	return find_option82(mess, sz) != NULL;
+}
+
+/* Name of the DHCP message type, BOOTP for a message without one */
+const char *message_type(struct dhcp_packet_with_opts *mess, size_t sz)
+{
+	static const char *names[] = {
+		"DISCOVER", "OFFER", "REQUEST", "DECLINE", "ACK", "NAK", "RELEASE", "INFORM"
+	};
+	unsigned char *opt;
+
+	opt = find_option(mess, sz, OPTION_MESSAGE_TYPE);
+	if (!opt || option_len(opt) != 1)
+		return "BOOTP";
+	if (opt[2] < 1 || opt[2] > sizeof(names) / sizeof(names[0]))
+		return "DHCP";
+
+	return names[opt[2] - 1];
 }
 
 /* Remove every option 82, returns the new size of the message */

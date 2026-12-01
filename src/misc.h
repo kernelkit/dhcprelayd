@@ -25,4 +25,5 @@ int setup_nftables(conf_t *cfg);
 int cleanup_nftables(conf_t *cfg);
 int add_arp_entry(int ifindex, unsigned char *mac, struct sockaddr_in saddr);
 int add_fdb_entry(int ifindex, unsigned char *mac);
+char *mac_ntoa(const unsigned char *ptr);
 #endif

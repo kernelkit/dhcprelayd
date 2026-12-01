@@ -62,6 +62,7 @@ typedef struct client_cache_t {
 } client_cache_t;
 
 conf_iface_t *find_iface(conf_t *cfg, int ifindex);
+struct server_list *servers(conf_t *cfg, conf_group_t *group);
 int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet, ssize_t sz, const unsigned char *mac);
 int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_addr src);
 

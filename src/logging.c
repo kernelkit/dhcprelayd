@@ -18,29 +18,88 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
+#include <time.h>
 #include "logging.h"
+
+#define LOG_BURST    10
+#define LOG_INTERVAL 10		/* seconds */
 
 static int console = 0;
 
 /*
  * Makes it possible to log to console only for debugging.
  */
-void syslog2 (int level, const char *format, ...)
+static void vlog(int prio, const char *format, va_list args)
 {
-	va_list args;
-	va_start(args, format);
-
-	if (console)
-	{
+	if (console) {
 		vprintf(format, args);
 		printf("\n");
-	}
-	else
-		vsyslog(level, format, args);
+	} else
+		vsyslog(prio, format, args);
+}
+
+void syslog2 (int prio, const char *format, ...)
+{
+	va_list args;
+
+	va_start(args, format);
+	vlog(prio, format, args);
 	va_end(args);
+}
+
+/* Is debug logged?  Then nothing is rate limited either. */
+int log_debug(void)
+{
+	return console || (setlogmask(0) & LOG_MASK(LOG_DEBUG));
+}
+
+/*
+ * For what a client can make us log, at most LOG_BURST messages per
+ * LOG_INTERVAL.  Returns non-zero when the message is to be skipped,
+ * check before building it.
+ */
+int log_limited(void)
+{
+	static int count, skipped;
+	static time_t start;
+	struct timespec now;
+
+	if (log_debug())
+		return 0;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (now.tv_sec - start >= LOG_INTERVAL) {
+		if (skipped)
+			syslog(LOG_NOTICE, "Suppressed %d messages", skipped);
+		start = now.tv_sec;
+		count = skipped = 0;
+	}
+	if (count++ < LOG_BURST)
+		return 0;
+
+	skipped++;
+	return 1;
 }
 
 void log_console(int enable)
 {
 	console = enable;
+}
+
+/* Highest level sent to syslog, returns non-zero for an unknown @name */
+int log_level(const char *name)
+{
+	static const char *names[] = { "error", "warning", "notice", "info", "debug" };
+	size_t i;
+
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		if (strcmp(name, names[i]))
+			continue;
+
+		setlogmask(LOG_UPTO(LOG_ERR + i));
+		return 0;
+	}
+
+	return 1;
 }

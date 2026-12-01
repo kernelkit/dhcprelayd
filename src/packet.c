@@ -19,6 +19,7 @@
 
 #include "config.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -87,7 +88,7 @@ static int is_local_gw(conf_t *cfg, in_addr_t s_addr)
 }
 
 /* The servers of @group, or the global ones */
-static struct server_list *servers(conf_t *cfg, conf_group_t *group)
+struct server_list *servers(conf_t *cfg, conf_group_t *group)
 {
 	return TAILQ_EMPTY(&group->server_list) ? &cfg->server_list : &group->server_list;
 }
@@ -122,6 +123,37 @@ static int valid(struct dhcp_packet *packet, ssize_t sz)
 	return packet->hlen <= DHCP_CHADDR_MAX;
 }
 
+/* What @packet is and who it is from or for, for the log */
+static const char *describe(struct dhcp_packet *packet, ssize_t sz)
+{
+	static char buf[64];
+	const char *client = "unknown";
+
+	if (packet->htype == ARPHRD_ETHER && packet->hlen == ETH_ALEN)
+		client = mac_ntoa(packet->chaddr);
+	snprintf(buf, sizeof(buf), "%s (client %s, xid %08x)",
+		 message_type((struct dhcp_packet_with_opts *)packet, sz), client, ntohl(packet->xid));
+
+	return buf;
+}
+
+/* A request on @iface is dropped, the format and the rest say why */
+static void dropped(conf_iface_t *iface, struct dhcp_packet *packet, ssize_t sz, const char *format, ...)
+{
+	char ifname[IF_NAMESIZE] = "?", why[96];
+	va_list args;
+
+	if (log_limited())
+		return;
+
+	va_start(args, format);
+	vsnprintf(why, sizeof(why), format, args);
+	va_end(args);
+
+	if_indextoname(iface->ifindex, ifname);
+	syslog2(LOG_NOTICE, "Dropping %s on %s: %s", describe(packet, sz), ifname, why);
+}
+
 /* @mac is the Ethernet source address, NULL for a request to udp-listen-port, not checked */
 int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet, ssize_t sz, const unsigned char *mac)
 {
@@ -137,28 +169,29 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 
 	memset(&saddr, 0, sizeof(saddr));
 
-	syslog2(LOG_DEBUG, "Received a request");
-
 	/* From the client itself, not through a relay agent or a router */
 	direct = mac && packet->htype == ARPHRD_ETHER && packet->hlen == ETH_ALEN &&
 		!memcmp(packet->chaddr, mac, ETH_ALEN);
 	if (mac && !direct && !iface->trusted) {
-		syslog2(LOG_NOTICE, "Dropping request on ifindex %d, client address is not the sender's", ifindex);
+		char sender[18];
+
+		/* mac_ntoa() is also used for the client */
+		snprintf(sender, sizeof(sender), "%s", mac_ntoa(mac));
+		dropped(iface, packet, sz, "sent by %s, port is not trusted", sender);
 		return 0;
 	}
 
 	/* already relayed ? */
 	if (packet->giaddr.s_addr) {
-		syslog2(LOG_DEBUG, "Already relayed by %s", inet_ntoa(packet->giaddr));
-
 		if (!iface->trusted) {
-			syslog2(LOG_NOTICE, "Dropping relayed request on ifindex %d, not trusted", ifindex);
+			dropped(iface, packet, sz, "already relayed by %s, port is not trusted",
+				inet_ntoa(packet->giaddr));
 			return 0;
 		}
 
 		if (is_local_gw(cfg, packet->giaddr.s_addr)) {
 			/* RFC3046, 2.1.1, discard if spoofed */
-			syslog2(LOG_NOTICE, "Already relayed by this relay agent or spoofed!");
+			dropped(iface, packet, sz, "already relayed by this relay agent, or spoofed");
 			return 0;
 		}
 
@@ -172,20 +205,19 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 		/* Replace is done by add_options() */
 		if (add && (iface->trusted || cfg->opt82.policy != OPT82_REPLACE) && has_option82(mess, sz)) {
 			if (!iface->trusted && cfg->opt82.policy == OPT82_DROP) {
-				syslog2(LOG_NOTICE, "Dropping request with option 82 from client on ifindex %d", ifindex);
+				dropped(iface, packet, sz, "has option 82, policy is drop");
 				return 0;
 			}
 			add = 0;
 		}
 
-		syslog2(LOG_DEBUG, "Will relay");
 		/* plug in our address */
 
 		addr.s_addr = packet->giaddr.s_addr = group->giaddr;
 		if (add) {
 			sz = add_options(mess, sz, addr, iface, cfg);
 			if (!sz) {
-				syslog2(LOG_NOTICE, "Dropping malformed request on ifindex %d", ifindex);
+				dropped(iface, packet, sz, "malformed options");
 				return 0;
 			}
 		}
@@ -194,8 +226,21 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 	TAILQ_FOREACH(server, servers(cfg, group), link) {
 		saddr.sin_addr.s_addr = server->addr;
 		saddr.sin_port = htons(server->port);
-		syslog2(LOG_DEBUG, "Forward request to %s!", inet_ntoa(saddr.sin_addr));
-		while (sendto(group->sd, packet, sz, 0, (struct sockaddr *)&saddr, sizeof(saddr)) == -1 && errno == EINTR) ;
+		int rc;
+
+		if (log_debug()) {
+			char ifname[IF_NAMESIZE] = "?";
+
+			if_indextoname(ifindex, ifname);
+			syslog2(LOG_DEBUG, "Relaying %s on %s to %s", describe(packet, sz), ifname,
+				inet_ntoa(saddr.sin_addr));
+		}
+		do {
+			rc = sendto(group->sd, packet, sz, 0, (struct sockaddr *)&saddr, sizeof(saddr));
+		} while (rc == -1 && errno == EINTR);
+		if (rc == -1 && !log_limited())
+			syslog2(LOG_WARNING, "Failed sending %s to server %s: %s", describe(packet, sz),
+				inet_ntoa(saddr.sin_addr), strerror(errno));
 	}
 	if (direct && add_fdb_entry(ifindex, packet->chaddr))
 		return 1;
@@ -217,16 +262,25 @@ int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_
 		return 1;
 	packet->hops++;
 
-	syslog2(LOG_DEBUG, "Received a reply from %s", inet_ntoa(src));
-
 	group = find_group_by_giaddr(cfg, packet->giaddr);
 	if (!group) {
-		syslog2(LOG_NOTICE, "Dropping reply for another relay agent, %s", inet_ntoa(packet->giaddr));
+		if (!log_limited())
+			syslog2(LOG_NOTICE, "Dropping %s for another relay agent, %s", describe(packet, sz),
+				inet_ntoa(packet->giaddr));
 		return 0;
 	}
 	if (!from_server(cfg, group, src.s_addr)) {
-		syslog2(LOG_NOTICE, "Dropping reply from %s, not a server", inet_ntoa(src));
+		if (!log_limited())
+			syslog2(LOG_NOTICE, "Dropping %s from %s: not a configured server", describe(packet, sz),
+				inet_ntoa(src));
 		return 0;
+	}
+	if (log_debug()) {
+		char server[INET_ADDRSTRLEN];
+
+		inet_ntop(AF_INET, &src, server, sizeof(server));
+		syslog2(LOG_DEBUG, "Relaying %s from server %s, address %s", describe(packet, sz), server,
+			inet_ntoa(packet->yiaddr));
 	}
 
 	memset(&saddr, 0, sizeof(saddr));
@@ -253,7 +307,6 @@ int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_
 	if (packet->ciaddr.s_addr)
 		saddr.sin_addr = packet->ciaddr;
 	else if (ntohs(packet->flags) & 0x8000 || !packet->yiaddr.s_addr || packet->hlen > 14) {
-		syslog2(LOG_DEBUG, "Send broadcast reply.");
 		/* broadcast to 255.255.255.255 */
 		msg.msg_controllen = sizeof(control_u);
 		msg.msg_control = control_u.control;
@@ -273,15 +326,14 @@ int handle_reply(conf_t *cfg, struct dhcp_packet *packet, ssize_t sz, struct in_
 		saddr.sin_addr = packet->yiaddr;
 
 		msg.msg_name = &saddr;
-		syslog2(LOG_DEBUG, "Send unicast reply to %s.", inet_ntoa(saddr.sin_addr));
 		add_arp_entry(group->ifindex, packet->chaddr, saddr);
 	}
 
 	do {
 		result = sendmsg(group->sd, &msg, 0);
-		if (result < 0)
-			syslog2(LOG_WARNING, "Sending error: %m");
 	} while (result == -1 && errno == EINTR);
+	if (result == -1 && !log_limited())
+		syslog2(LOG_WARNING, "Failed sending %s to the client: %s", describe(packet, sz), strerror(errno));
 
 	return 0;
 }

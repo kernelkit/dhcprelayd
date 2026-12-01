@@ -22,6 +22,9 @@
 #include <syslog.h>
 
 void syslog2 (int level, const char *format, ...);
+int  log_debug(void);
+int  log_limited(void);
 void log_console(int enable);
+int  log_level(const char *name);
 
 #endif

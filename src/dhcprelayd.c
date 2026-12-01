@@ -416,6 +416,55 @@ static void cleanup(struct ev_loop *loop)
 
 static int status;
 
+/* What is relayed from where to whom, the ports only when debugging */
+static void log_setup(conf_t *cfg)
+{
+	conf_group_t *group;
+
+	if (TAILQ_EMPTY(&cfg->group_list))
+		syslog2(LOG_INFO, "No interface to relay from yet");
+
+	TAILQ_FOREACH(group, &cfg->group_list, link) {
+		char ifname[IF_NAMESIZE] = "?", list[256] = "";
+		struct in_addr addr = { group->giaddr };
+		conf_server_t *server;
+		conf_iface_t *iface;
+		char ports[32] = "";
+		size_t len = 0;
+		int num = 0;
+
+		TAILQ_FOREACH(server, servers(cfg, group), link) {
+			struct in_addr sa = { server->addr };
+
+			if (len < sizeof(list))
+				len += snprintf(list + len, sizeof(list) - len, "%s%s:%d",
+						len ? ", " : "", inet_ntoa(sa), server->port);
+		}
+
+		TAILQ_FOREACH(iface, &group->iface_list, link) {
+			if (iface->bridged)
+				num++;
+		}
+		if (num)
+			snprintf(ports, sizeof(ports), " %d port%s,", num, num == 1 ? "" : "s");
+
+		if_indextoname(group->ifindex, ifname);
+		syslog2(LOG_INFO, "Relaying from %s,%s gateway address %s, %s option 82, to %s",
+			ifname, ports, inet_ntoa(addr),
+			cfg->opt82.enabled && group->option82 ? "with" : "without", list);
+
+		TAILQ_FOREACH(iface, &group->iface_list, link) {
+			char port[IF_NAMESIZE] = "?";
+
+			if (!iface->bridged)
+				continue;
+			if_indextoname(iface->ifindex, port);
+			syslog2(LOG_DEBUG, "Port %s of %s%s%s", port, ifname,
+				iface->vid ? ", tagged" : "", iface->trusted ? ", trusted" : "");
+		}
+	}
+}
+
 /* Replace the running configuration with @cfg */
 static int init(struct ev_loop *loop, conf_t *cfg)
 {
@@ -432,6 +481,7 @@ static int init(struct ev_loop *loop, conf_t *cfg)
 		syslog2(LOG_ERR, "Failed setting up nftables.");
 		return 1;
 	}
+	log_setup(cfg);
 
 	return 0;
 }
@@ -537,9 +587,10 @@ static int version(void)
 
 static int usage(void)
 {
-	printf("Usage: %s [-hvd] -f <file>\n\n"
+	printf("Usage: %s [-hvd] [-l <level>] -f <file>\n\n"
 	       "  -f <file>   Read config file\n"
 	       "  -d          Log all levels to stdout, for debugging.\n"
+	       "  -l <level>  Log level: error, warning, notice, info (default), debug\n"
 	       "  -v          Show program version\n"
 	       "  -h          Show this help text\n"
 	       "\n", PACKAGE_NAME);
@@ -553,7 +604,8 @@ int main(int argc, char **argv)
 	conf_t *cfg;
 	int c;
 
-	while ((c = getopt(argc, argv, "f:vdh")) != EOF) {
+	log_level("info");
+	while ((c = getopt(argc, argv, "f:l:vdh")) != EOF) {
 		switch (c) {
 		case 'f':
 			strncpy(config_file, optarg, sizeof(config_file));
@@ -565,6 +617,13 @@ int main(int argc, char **argv)
 
 		case 'd':
 			log_console(1);
+			break;
+
+		case 'l':
+			if (log_level(optarg)) {
+				fprintf(stderr, "Invalid log level %s\n", optarg);
+				return 1;
+			}
 			break;
 
 		case 'h':
@@ -579,7 +638,6 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	setlogmask(LOG_UPTO(LOG_INFO));
 	syslog2(LOG_INFO, "Starting " PACKAGE_NAME);
 
 	loop = ev_default_loop(0);

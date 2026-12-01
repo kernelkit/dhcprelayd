@@ -70,5 +70,6 @@ fi
 after=$(server_count "DHCPDISCOVER(")
 echo "Server got $((after - before)) DISCOVER with policy drop, expected 0"
 [ "$after" -eq "$before" ] || { show_logs; FAIL; }
+grep -q "Dropping DISCOVER .* on c1: has option 82" "$DIR/relay.log" || { show_logs; FAIL "Drop not logged"; }
 
 OK
