@@ -16,13 +16,6 @@ IP address in the client VLAN.  Today every interface needs a `giaddr`.
   trusted flag.
 - See RFC 3046, sec. 2.1, on relay agents that do not set `giaddr`.
 
-Option 82 policy per port
--------------------------
-
-The policy for requests that already carry option 82 is global.  Allow
-setting it per port, e.g., `keep` on a port towards a trusted device
-that adds its own option 82.
-
 Remote-id
 ---------
 
@@ -35,13 +28,13 @@ nftables
 Rules are applied by running `nft` with `system()`.  Use libnftables, or
 document the rules so the system integrator can install them.
 
-Operational data
-----------------
+D-Bus
+-----
 
-Count, per interface and port: requests and replies relayed, requests
-dropped by the option 82 policy, requests that already carry option 82,
-and send errors.  Export them for the system, e.g., over a UNIX socket
-or to a file on SIGUSR1.
+Optional D-Bus support, similar to dnsmasq, as a build time option.
+Deliver what today has to be read from the status file, as signals:
+counter updates for ports and servers, and events, e.g., when a client
+gets an address on a port, or a request is dropped.
 
 Tests
 -----
