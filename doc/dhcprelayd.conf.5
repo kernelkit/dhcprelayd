@@ -123,8 +123,11 @@ the default, for the first IPv4 address of the interface.
 .TP
 .BI option82 " = true" \fR|\fB false
 Set to false to relay requests from this interface without adding option
-82.  Option 82 in a request is then kept, whatever the
-.BR policy .
+82.  The
+.B policy
+still applies to a request that has it, where
+.B replace
+removes it.
 Default true.  Has no effect without the
 .B option82
 section.

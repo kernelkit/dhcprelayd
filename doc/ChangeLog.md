@@ -7,6 +7,14 @@ All notable changes to the project are documented in this file.
 - Versions >= v2.0, Westermo Teleindustri AB, as dhcp-helper
 - Versions <= v1.2, Simon Kelley <simon@thekelleys.org.uk>
 
+[v3.1][UNRELEASED]
+---------------------
+
+### Fixes
+- The option 82 `policy` was not applied on an interface with `option82
+  = false`, a client there could send its own option 82 to the server.
+  The policy now applies on all interfaces, `replace` removes the option
+
 [v3.0][] - 2026-12-01
 ---------------------
 
@@ -105,5 +113,6 @@ v2.0 - 2018-05-31
 - Add support for configuration via configuration file
 - Add DHCP Option 82 support
 
+[UNRELEASED]: https://github.com/kernelkit/dhcprelayd/compare/v3.0...HEAD
 [v3.0]: https://github.com/kernelkit/dhcprelayd/compare/v2.1...v3.0
 [v2.1]: https://github.com/westermo/dhcp-helper/compare/v2.0...v2.1

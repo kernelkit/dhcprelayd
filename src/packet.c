@@ -229,13 +229,16 @@ int handle_request(conf_t *cfg, conf_iface_t *iface, struct dhcp_packet *packet,
 		int add = cfg->opt82.enabled && group->option82;
 		struct in_addr addr;
 
-		/* Replace is done by add_options() */
-		if (add && (iface->trusted || cfg->opt82.policy != OPT82_REPLACE) && has_option82(mess, sz)) {
-			if (!iface->trusted && cfg->opt82.policy == OPT82_DROP) {
+		if (cfg->opt82.enabled && has_option82(mess, sz)) {
+			if (iface->trusted || cfg->opt82.policy == OPT82_KEEP) {
+				add = 0;
+			} else if (cfg->opt82.policy == OPT82_DROP) {
 				dropped(iface, packet, sz, "has option 82, policy is drop");
 				return 0;
+			} else if (!add) {
+				/* Replace, with nothing.  Otherwise done by add_options() */
+				sz = remove_options(mess, sz);
 			}
-			add = 0;
 		}
 
 		/* plug in our address */
