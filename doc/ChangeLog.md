@@ -10,6 +10,10 @@ All notable changes to the project are documented in this file.
 [v3.1][UNRELEASED]
 ---------------------
 
+### Changes
+- A circuit-id or remote-id can be up to 253 bytes, was 50.  Together
+  they must fit in option 82, which is checked at startup
+
 ### Fixes
 - The option 82 `policy` was not applied on an interface with `option82
   = false`, a client there could send its own option 82 to the server.

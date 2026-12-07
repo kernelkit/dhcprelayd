@@ -194,7 +194,9 @@ The
 settings take colon separated pairs of hex digits, e.g.
 .BR c0:ff:ee ,
 for values that are not text, including NUL bytes.  Text and hex values
-are 1 to 50 bytes.
+are 1 to 253 bytes.  Circuit-id and remote-id must fit in option 82
+together: 251 bytes, or 245 with
+.BR force-server-identity .
 .SH EXAMPLES
 Relay requests on
 .B eth1

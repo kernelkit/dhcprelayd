@@ -19,6 +19,7 @@
 #include <confuse.h>
 #include <errno.h>
 #include <ifaddrs.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -509,6 +510,43 @@ static int is_giaddr(conf_t *conf, struct server_list *list)
 	return 0;
 }
 
+/* Circuit-id, remote-id and the server identifier override share option 82 */
+static int check_option82(conf_t *conf)
+{
+	int rid = conf->opt82.remote_id_len, len;
+	conf_group_t *group;
+	conf_iface_t *iface;
+
+	if (!conf->opt82.enabled)
+		return 0;
+
+	if (conf->opt82.rid_type == RID_TYPE_HOSTNAME)
+		rid = HOST_NAME_MAX;
+	else if (conf->opt82.rid_type == RID_TYPE_GIADDR)
+		rid = INET_ADDRSTRLEN - 1;
+	len = 2 + rid + (conf->force_server_id ? 2 + 4 : 0);
+
+	TAILQ_FOREACH(group, &conf->group_list, link) {
+		if (!group->option82)
+			continue;
+		TAILQ_FOREACH(iface, &group->iface_list, link) {
+			char ifname[IF_NAMESIZE] = "";
+			int cid = iface->circuit_id_len;
+
+			if_indextoname(iface->ifindex, ifname);
+			if (!cid)
+				cid = strlen(ifname);
+			if (len + 2 + cid <= OPT82_LEN)
+				continue;
+			syslog2(LOG_ERR, "No room in option 82 for the circuit-id of %s, %d bytes, and a remote-id of up to %d",
+				ifname, cid, rid);
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
 static int check_servers(conf_t *conf)
 {
 	conf_group_t *group;
@@ -571,7 +609,7 @@ conf_t *conf_read(const char *file, int quiet)
 	conf->udp_listen_port = cfg_getint(cfg, "udp-listen-port");
 	read_option82(cfg, conf);
 
-	if (read_servers(cfg, &conf->server_list) || read_interfaces(cfg, conf) || check_servers(conf))
+	if (read_servers(cfg, &conf->server_list) || read_interfaces(cfg, conf) || check_servers(conf) || check_option82(conf))
 		goto done;
 
 	rc = 0;

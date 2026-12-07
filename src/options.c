@@ -42,8 +42,6 @@
 #define SUBOPT_REMOTE_ID         2
 #define SUBOPT_SERVER_OR         11	/* RFC 5107 */
 
-#define MAX_OPTION_SIZE          255
-
 #define option_len(opt) ((int)(((unsigned char *)(opt))[1]))
 
 typedef unsigned int u32;
@@ -88,7 +86,7 @@ static unsigned char *encap_opts(struct dhcp_opt *opt, int encap, unsigned char 
 		len += o->len + 2;
 
 	/* Leave room for OPTION_END */
-	if (len > MAX_OPTION_SIZE || p + 2 + len >= end) {
+	if (len > OPT82_LEN || p + 2 + len >= end) {
 		syslog2(LOG_WARNING, "No room for option %d, %d bytes, in request", encap, len);
 		return p;
 	}

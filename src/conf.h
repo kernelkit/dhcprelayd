@@ -25,7 +25,8 @@
 #include <netinet/in.h>
 #include <linux/if_ether.h>
 
-#define OPT82_ID_LEN 50
+#define OPT82_LEN    255	/* sub-options, each with a two byte header */
+#define OPT82_ID_LEN (OPT82_LEN - 2)
 
 typedef enum option82_rid_type_t {
 	RID_TYPE_HOSTNAME,

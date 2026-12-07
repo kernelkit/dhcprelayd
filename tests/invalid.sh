@@ -25,6 +25,9 @@ invalid 'server 20.0.0.2 {} option82 { remote-id = a remote-id-hex = 01 } interf
 invalid 'server 20.0.0.2 {} option82 { remote-id-type = giaddr remote-id = a } interface c1 {}'
 invalid 'server 20.0.0.2 {} interface c1 { port c1 { circuit-id-hex = 0:1 } }'
 invalid 'server 20.0.0.2 {} interface c1 { port c1 { circuit-id-hex = 01: } }'
+invalid "server 20.0.0.2 {} option82 { remote-id = $(printf '%0254d' 1) } interface c1 {}"
+invalid "server 20.0.0.2 {} option82 { remote-id = $(printf '%0126d' 1) } interface c1 { port c1 { circuit-id = $(printf '%0126d' 2) } }"
+invalid "server 20.0.0.2 {} option82 { remote-id-type = hostname } interface c1 { port c1 { circuit-id = $(printf '%0188d' 2) } }"
 invalid 'server 20.0.0.2 {} interface c1 { port s1 { tagged = true } }'
 invalid 'server 20.0.0.2 {} interface c1 { port s1 {} } interface s1 { port s1 {} }'
 invalid 'server 20.0.0.2 { port = 0 } interface c1 {}'

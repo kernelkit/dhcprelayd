@@ -179,8 +179,9 @@ least one is required
 
 The `-hex` settings take colon separated pairs of hex digits, e.g.
 `c0:ff:ee`, for values that are not text, including NUL bytes.  Set
-either the text or the hex setting, not both.  Values are at most 50
-bytes.
+either the text or the hex setting, not both.  A value is at most 253
+bytes, and circuit-id and remote-id must fit in option 82 together: 251
+bytes, or 245 with `force-server-identity`.
 
 A text value with spaces, or with one of `#={}(),+` in it, must be
 quoted, e.g. `circuit-id = "cabinet 3"`.

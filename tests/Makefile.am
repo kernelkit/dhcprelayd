@@ -1,4 +1,4 @@
-EXTRA_DIST           = README.md lib.sh send.py basic.sh bridge.sh chaddr.sh flood.sh forged.sh giaddr.sh hex.sh invalid.sh length.sh local.sh malformed.sh option82.sh policy.sh reload.sh reply.sh samenet.sh status.sh trusted.sh trunk.sh wait.sh
+EXTRA_DIST           = README.md lib.sh send.py basic.sh bridge.sh chaddr.sh flood.sh forged.sh giaddr.sh hex.sh invalid.sh length.sh local.sh long.sh malformed.sh option82.sh policy.sh reload.sh reply.sh samenet.sh status.sh trusted.sh trunk.sh wait.sh
 CLEANFILES           = *~ *.trs *.log
 TEST_EXTENSIONS      = .sh
 TESTS_ENVIRONMENT    = unshare -mrun --map-auto
@@ -14,6 +14,7 @@ TESTS               += hex.sh
 TESTS               += invalid.sh
 TESTS               += length.sh
 TESTS               += local.sh
+TESTS               += long.sh
 TESTS               += malformed.sh
 TESTS               += option82.sh
 TESTS               += policy.sh
