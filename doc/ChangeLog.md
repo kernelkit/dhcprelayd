@@ -7,12 +7,12 @@ All notable changes to the project are documented in this file.
 - Versions >= v2.0, Westermo Teleindustri AB, as dhcp-helper
 - Versions <= v1.2, Simon Kelley <simon@thekelleys.org.uk>
 
-[v3.1][UNRELEASED]
+[v3.1][] - 2026-12-08
 ---------------------
 
 ### Changes
-- A circuit-id or remote-id can be up to 253 bytes, was 50.  Together
-  they must fit in option 82, which is checked at startup
+- Raise length of Option 82 fields from 50 to 253 bytes.  A circuit-id
+  and/or remote-id can be up to 253 bytes. Checked at startup
 
 ### Fixes
 - The option 82 `policy` was not applied on an interface with `option82
